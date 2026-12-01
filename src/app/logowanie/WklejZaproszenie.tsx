@@ -44,7 +44,7 @@ export default function WklejZaproszenie() {
         onChange={(e) => setTekst(e.target.value)}
         className={styles.input}
       />
-      <button type="submit">Zaloguj się zaproszeniem</button>
+      <button type="submit">Zaloguj się za pomocą zaproszenia</button>
       {blad && <p className={styles.err}>{blad}</p>}
     </form>
   );

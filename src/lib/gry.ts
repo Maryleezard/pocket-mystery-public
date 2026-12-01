@@ -1,6 +1,7 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { baza } from "./supabase/admin";
+import { odczytajStan, type StanGry } from "./stan-gry";
 
 // Rozgrywki są zapisane w tabeli `gry` w Supabase. Każda funkcja przyjmuje
 // identyfikator gracza i działa tylko na jego rozgrywkach.
@@ -31,6 +32,8 @@ export type Gra = {
   wynik: Wynik | null;
   // Wpisy do notatnika gracza, w kolejności zdobycia (dopisuje je mistrz gry znacznikiem NOTATKA).
   notatki: string[];
+  // Stan liczony w kodzie (odkryte wskazówki, etap); ustawia go wyłącznie serwer.
+  stan: StanGry;
 };
 
 type Wiersz = {
@@ -43,9 +46,10 @@ type Wiersz = {
   koszt: Koszt;
   wynik: Wynik | null;
   notatki: string[] | null;
+  stan: unknown;
 };
 
-const KOLUMNY = "id, user_id, sprawa_id, historia, widoczne, ruchy, koszt, wynik, notatki";
+const KOLUMNY = "id, user_id, sprawa_id, historia, widoczne, ruchy, koszt, wynik, notatki, stan";
 
 function zWiersza(w: Wiersz): Gra {
   return {
@@ -58,6 +62,7 @@ function zWiersza(w: Wiersz): Gra {
     koszt: w.koszt,
     wynik: w.wynik,
     notatki: w.notatki ?? [],
+    stan: odczytajStan(w.stan),
   };
 }
 
@@ -151,6 +156,7 @@ export async function zapiszGre(gra: Gra): Promise<void> {
       koszt: gra.koszt,
       wynik: gra.wynik,
       notatki: gra.notatki,
+      stan: gra.stan,
       ...(gra.wynik ? { zakonczono: new Date().toISOString() } : {}),
       zaktualizowano: new Date().toISOString(),
     })

@@ -46,3 +46,4 @@ next-env.d.ts
 # Treści spraw (rozwiązania i instrukcja mistrza gry) nie należą do tego repozytorium
 /tresci/**/biblia.md
 /tresci/instrukcja-mistrza-gry.md
+/tresci/**/mechanika.json

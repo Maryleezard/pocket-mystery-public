@@ -1,0 +1,51 @@
+.akta {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tab);
+  padding: 20px;
+}
+.akta p { max-width: 65ch; }
+.wstep p:first-child { margin-top: 0; }
+.etykieta {
+  font-family: var(--f-mono), monospace;
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.rozmowa { display: flex; flex-direction: column; gap: 16px; margin: 24px 0; }
+.gracz {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--you);
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+}
+.gracz p { margin: 0; }
+.mg {
+  align-self: stretch;
+  background: var(--gm);
+  border: 1px solid var(--line);
+  padding: 14px 18px;
+}
+.mg p { margin: 0 0 10px; max-width: 65ch; }
+.mg p:last-child { margin-bottom: 0; }
+.kto {
+  font-family: var(--f-mono), monospace;
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.urwane {
+  font-family: var(--f-mono), monospace;
+  font-size: 13px;
+  letter-spacing: .04em;
+  color: var(--stamp);
+  text-align: center;
+  margin: 8px 0 0;
+}
+.akcje { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 16px; }
+.akcje .cta { margin-top: 0; }

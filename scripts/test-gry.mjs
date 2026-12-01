@@ -14,6 +14,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+// Ta sama logika znaczników i stanu co na serwerze (bez kopiowania kodu).
+import { wytnijZnaczniki, dopiszNotatki } from "../src/lib/znaczniki.ts";
+import {
+  liniaStanu, liniaWerdyktu, ocenOskarzenie, odczytajStan, sprawdzMechanike, tekstOskarzeniaGracza,
+  zapiszOskarzenie, zastosujWskazowki,
+} from "../src/lib/stan-gry.ts";
 
 const SERWIS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -38,18 +44,33 @@ if (fs.existsSync(envPlik)) {
 }
 
 const zrodlo = fs.readFileSync(path.join(SERWIS, "src/lib/mistrz-gry.ts"), "utf8");
-const MODEL = zrodlo.match(/export const MODEL = "([^"]+)"/)[1];
-const CENA = JSON.parse(
-  zrodlo.match(/const CENA = (\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":'),
-);
+const MODEL_DOMYSLNY = zrodlo.match(/export const MODEL = "([^"]+)"/)[1];
+const CENY = new Function("return " + zrodlo.match(/const CENY[^=]*= (\{[\s\S]*?\n\});/)[1])();
+// Model z sprawa.json (jeśli jest w cenniku), jak w modelSprawy() w mistrz-gry.ts.
+const opisSprawy = JSON.parse(fs.readFileSync(path.join(SERWIS, "tresci/sprawy", sprawaId, "sprawa.json"), "utf8"));
+// Do porównań modeli: MODEL_GRY=claude-opus-5-5 npm run test:gra -- ... (nadpisuje model sprawy tylko w tym teście).
+const MODEL = process.env.MODEL_GRY in CENY
+  ? process.env.MODEL_GRY
+  : opisSprawy.model in CENY ? opisSprawy.model : MODEL_DOMYSLNY;
+const CENA = CENY[MODEL];
 const uwagi = new Function("return " + zrodlo.match(/const UWAGI_TECHNICZNE = (\[[\s\S]*?\])\.join/)[1])().join("\n");
+// Mechanika sprawy (mechanika.json), jak w mechanikaSprawy() w sprawy.ts; bez pliku sprawa działa po staremu.
+const plikMechaniki = path.join(SERWIS, "tresci/sprawy", sprawaId, "mechanika.json");
+const mechanika = fs.existsSync(plikMechaniki) ? JSON.parse(fs.readFileSync(plikMechaniki, "utf8")) : null;
+if (mechanika) {
+  const bledy = sprawdzMechanike(mechanika);
+  if (bledy.length) { console.error("Błędna mechanika.json: " + bledy.join(" ")); process.exit(1); }
+}
+const uwagiMechaniki = mechanika
+  ? new Function("return " + zrodlo.match(/const UWAGI_MECHANIKI = (\[[\s\S]*?\])\.join/)[1])().join("\n")
+  : null;
 const sprawy = fs.readFileSync(path.join(SERWIS, "src/lib/sprawy.ts"), "utf8");
-const KOMENDY = new Function("return " + sprawy.match(/const KOMENDY =\s*([\s\S]*?);\n/)[1])();
+const KOMENDY = new Function("return " + sprawy.match(/const KOMENDY =\s*([\s\S]*?);\r?\n/)[1])();
 
 const instrukcja = fs.readFileSync(path.join(SERWIS, "tresci/instrukcja-mistrza-gry.md"), "utf8");
 const biblia = fs.readFileSync(path.join(SERWIS, "tresci/sprawy", sprawaId, "biblia.md"), "utf8");
 const system = [
-  uwagi, "",
+  uwagi, ...(uwagiMechaniki ? ["", uwagiMechaniki] : []), "",
   "=== INSTRUKCJA MISTRZA GRY ===", instrukcja, "",
   "=== BIBLIA SPRAWY (ściśle tajna dla gracza) ===", biblia, "",
   "=== KONIEC DOKUMENTÓW. Dalej zaczyna się rozgrywka. ===",
@@ -67,22 +88,13 @@ function wstep() {
   return [...akapity, KOMENDY].join("\n\n");
 }
 
-// Jak w znaczniki.ts: oddziela znaczniki notatnika i końca gry od tekstu dla gracza.
-function wytnij(surowy) {
-  let t = surowy, wynik = null;
-  const k = t.match(/\s*\[\[KONIEC:(ROZWIAZANA|PORAZKA)\]\]\s*$/);
-  if (k) { wynik = k[1]; t = t.slice(0, k.index); }
-  const notatki = [];
-  t = t.replace(/\[\[NOTATKA:\s*([\s\S]*?)\s*\]\]/g, (_, w) => { notatki.push(w.replace(/\s+/g, " ").trim()); return ""; });
-  return { tekst: t.trimEnd(), notatki, wynik };
-}
-
 const katalog = path.join(SERWIS, "dane", "testy");
 fs.mkdirSync(katalog, { recursive: true });
 const plik = path.join(katalog, `${sprawaId}-${nazwa}.json`);
 const gra = fs.existsSync(plik)
   ? JSON.parse(fs.readFileSync(plik, "utf8"))
-  : { historia: [], ruchy: 0, usd: 0, notatki: [], log: [] };
+  : { historia: [], ruchy: 0, usd: 0, notatki: [], log: [], stan: odczytajStan(null) };
+gra.stan = odczytajStan(gra.stan);
 
 if (ruch === "log") {
   for (const w of gra.log) console.log(`\n--- ${w.rola.toUpperCase()}\n${w.tekst}`);
@@ -93,7 +105,7 @@ if (ruch === "log") {
 if (ruch === "start") {
   const w = wstep();
   gra.historia = [{ role: "user", content: "Rozpocznij grę." }, { role: "assistant", content: [{ type: "text", text: w }] }];
-  gra.ruchy = 1; gra.usd = 0; gra.notatki = []; gra.log = [{ rola: "mistrz", tekst: w }];
+  gra.ruchy = 1; gra.usd = 0; gra.notatki = []; gra.stan = odczytajStan(null); gra.log = [{ rola: "mistrz", tekst: w }];
   fs.writeFileSync(plik, JSON.stringify(gra));
   console.log(w);
   process.exit(0);
@@ -109,7 +121,20 @@ if (!process.env.ANTHROPIC_API_KEY) {
 }
 
 // === Wywołanie (zsynchronizowane z odpowiedzMistrza w mistrz-gry.ts) ===
-const historia = [...gra.historia, { role: "user", content: `[Ruch ${gra.ruchy}] ${ruch}` }];
+// Oskarżenie jak z formularza (trasa oskarzenie/route.ts): @oskarz <id osoby> <W1,W2 albo -> [motyw]
+// Werdykt liczy kod, model dostaje tylko gotową linię [WERDYKT: ...] i opowiada scenę z biblii.
+let ocena = null, ruchDlaModelu = ruch, tekstGracza = ruch;
+const oskarz = ruch.match(/^@oskarz\s+(\S+)\s+(\S+)\s*(.*)$/);
+if (oskarz) {
+  if (!mechanika?.rozwiazanie) { console.error("Ta sprawa nie ma oskarżenia w formularzu."); process.exit(1); }
+  const dowodyId = oskarz[2] === "-" ? [] : oskarz[2].split(",");
+  ocena = ocenOskarzenie(gra.stan, mechanika, { podejrzany: oskarz[1], dowody: dowodyId }, opisSprawy.probyOskarzenia);
+  if (!ocena.ok) { console.error("Oskarżenie odrzucone: " + ocena.powod + (ocena.szczegol ? " (" + ocena.szczegol + ")" : "")); process.exit(1); }
+  const dow = mechanika.wskazowki.filter((w) => dowodyId.includes(w.id)).map((w) => ({ id: w.id, tekst: w.notatka }));
+  tekstGracza = tekstOskarzeniaGracza(ocena, dow, oskarz[3].trim());
+  ruchDlaModelu = `${liniaWerdyktu(ocena)} ${tekstGracza}`;
+}
+const historia = [...gra.historia, { role: "user", content: `[Ruch ${gra.ruchy}]${mechanika ? " " + liniaStanu(gra.stan) : ""} ${ruchDlaModelu}` }];
 const client = new Anthropic();
 const msg = await client.beta.messages.stream({
   model: MODEL,
@@ -127,15 +152,33 @@ const msg = await client.beta.messages.stream({
 const u = msg.usage;
 const usd = (u.input_tokens * CENA.wejscie + (u.cache_creation_input_tokens ?? 0) * CENA.zapisCache
   + (u.cache_read_input_tokens ?? 0) * CENA.odczytCache + u.output_tokens * CENA.wyjscie) / 1e6;
-const { tekst, notatki, wynik } = wytnij(msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""));
+const { tekst, notatki, wskazowki, wynik: wynikModelu } = wytnijZnaczniki(msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""));
+// Jak w route.ts: kod przyjmuje wskazówki, a wpisy do notatnika z nich pisze autorka (mechanika.json).
+// Przy oskarżeniu z formularza wynik gry ustawia kod (jak w trasie), a znacznik KONIEC z modelu jest ignorowany.
+if (ocena) gra.stan = zapiszOskarzenie(gra.stan, ocena);
+// W sprawach z formularzem (mechanika.json z rozwiązaniem) znacznik KONIEC z modelu jest ignorowany, jak w trasie ruchu.
+const formularz = Boolean(mechanika?.rozwiazanie);
+const wynik = ocena ? ocena.wynik : formularz ? null : wynikModelu;
+if (!ocena && formularz && wynikModelu) console.error("[UWAGA] model dopisał KONIEC: " + wynikModelu + " (serwis to ignoruje)");
+let wpisyZeWskazowek = [], odrzucone = [];
+if (mechanika) {
+  const r = zastosujWskazowki(gra.stan, wskazowki, mechanika);
+  gra.stan = r.stan; wpisyZeWskazowek = r.przyjete.map((w) => w.notatka); odrzucone = r.odrzucone;
+}
 
 gra.historia = [...historia, { role: "assistant", content: msg.content }];
 gra.ruchy += 1; gra.usd += usd;
-gra.notatki = [...gra.notatki, ...notatki.filter((n) => !gra.notatki.includes(n))];
-gra.log.push({ rola: "gracz", tekst: ruch }, { rola: "mistrz", tekst, notatki, wynik });
+gra.notatki = dopiszNotatki(gra.notatki, [...wpisyZeWskazowek, ...notatki]);
+gra.log.push({ rola: "gracz", tekst: tekstGracza }, { rola: "mistrz", tekst, notatki: [...wpisyZeWskazowek, ...notatki], wskazowki, stan: gra.stan, wynik });
 fs.writeFileSync(plik, JSON.stringify(gra));
 
 console.log(tekst);
-if (notatki.length) console.log("\n[notatnik +] " + notatki.join(" | "));
+if (wpisyZeWskazowek.length || notatki.length) console.log("\n[notatnik +] " + [...wpisyZeWskazowek, ...notatki].join(" | "));
+if (mechanika) {
+  console.log("[stan] wskazówki: " + (gra.stan.wskazowki.join(", ") || "brak") + "; etap " + gra.stan.etap
+    + (wskazowki.length ? "; zgłoszone: " + wskazowki.join(", ") : "")
+    + (odrzucone.length ? "; ODRZUCONE: " + odrzucone.map((o) => o.id + " (" + o.powod + ")").join(", ") : ""));
+}
+if (ocena) console.log("[werdykt z kodu] " + ocena.werdykt + "; próby po: " + ocena.probyPo + (wynikModelu ? "; model dopisał KONIEC (ignorowane): " + wynikModelu : ""));
 if (wynik) console.log("\n[KONIEC: " + wynik + "]");
-console.error(`(ruch ${gra.ruchy - 1}, ${usd.toFixed(3)} USD, łącznie ${gra.usd.toFixed(2)} USD, stop=${msg.stop_reason})`);
+console.error(`(${MODEL}, ruch ${gra.ruchy - 1}, ${usd.toFixed(3)} USD, łącznie ${gra.usd.toFixed(2)} USD, stop=${msg.stop_reason})`);

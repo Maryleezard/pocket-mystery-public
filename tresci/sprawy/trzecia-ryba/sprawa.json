@@ -1,0 +1,15 @@
+{
+  "id": "trzecia-ryba",
+  "numer": 0,
+  "tytul": "Kto zjadł trzecią rybę?",
+  "nazwa": "Trzecia ryba",
+  "zajawka": "Na weselu celebryty podano dwie porcje jesiotra, a trzeciej brakuje. Warto ustalić, kto ją zjadł, i sprawdzić, czy ta osoba żyje.",
+  "trudnosc": "łatwa",
+  "osoby": [
+    "Julian „Kaowiec” Królewski – wodzirej",
+    "Amelia Kielonek – druhna",
+    "Gacuś – buldog francuski pana młodego"
+  ],
+  "probyOskarzenia": 2,
+  "limitRuchow": 50
+}

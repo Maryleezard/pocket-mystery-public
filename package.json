@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test:gra": "node scripts/test-gry.mjs",
-    "ikony": "node scripts/generuj-ikony.mjs"
+    "ikony": "node scripts/generuj-ikony.mjs",
+    "test:mechanika": "node --test scripts/test-mechanika.mjs scripts/test-oskarzenie.mjs scripts/test-panel.mjs scripts/test-notatki.mjs scripts/test-fragment-en.mjs",
+    "notatki": "node scripts/notatki.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",

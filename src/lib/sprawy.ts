@@ -1,6 +1,7 @@
 import "server-only";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { type Mechanika, sprawdzMechanike } from "./stan-gry";
 
 // Treści spraw leżą w folderze `tresci` poza `public`, więc przeglądarka
 // nigdy ich nie dostaje. Do klienta trafia tylko to, co zwraca `opisSprawy`.
@@ -16,6 +17,10 @@ export type OpisSprawy = {
   trudnosc: string;
   osoby: string[];
   probyOskarzenia: number;
+  // Własny limit ruchów (np. krótka darmowa sprawa); bez niego obowiązuje LIMIT_RUCHOW z limity.ts.
+  limitRuchow?: number;
+  // Własny model mistrza gry (np. tańszy w darmowej sprawie); musi być w cenniku w mistrz-gry.ts.
+  model?: string;
   // Sprawa w przygotowaniu: widzi ją tylko autorka.
   szkic?: boolean;
 };
@@ -30,6 +35,29 @@ export async function opisSprawy(id: string): Promise<OpisSprawy | null> {
     const plik = path.join(TRESCI, "sprawy", bezpiecznyId(id), "sprawa.json");
     return JSON.parse(await readFile(plik, "utf8")) as OpisSprawy;
   } catch {
+    return null;
+  }
+}
+
+// Mechanika sprawy (wskazówki, etapy) w `mechanika.json`. Sprawa bez tego pliku działa po staremu.
+// Błędny plik nie zatrzymuje gry, ale jest głośno zgłaszany w logach; poprawność sprawdza `npm run test:mechanika`.
+export async function mechanikaSprawy(id: string): Promise<Mechanika | null> {
+  let surowy: string;
+  try {
+    surowy = await readFile(path.join(TRESCI, "sprawy", bezpiecznyId(id), "mechanika.json"), "utf8");
+  } catch {
+    return null;
+  }
+  try {
+    const mech = JSON.parse(surowy) as Mechanika;
+    const bledy = sprawdzMechanike(mech);
+    if (bledy.length) {
+      console.error(`Błędna mechanika sprawy ${id}, pomijam: ${bledy.join(" ")}`);
+      return null;
+    }
+    return mech;
+  } catch (err) {
+    console.error(`Nie wczytano mechaniki sprawy ${id}:`, err);
     return null;
   }
 }

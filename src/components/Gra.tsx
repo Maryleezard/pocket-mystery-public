@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OpisSprawy } from "@/lib/sprawy";
+import { wygladaNaOskarzenie, zlozTekstOskarzenia } from "@/lib/stan-gry";
 import { bezZnacznikow } from "@/lib/znaczniki";
 import Ankieta from "./Ankieta";
 import Notatnik from "./Notatnik";
+import OknoOskarzenia, { type DaneOskarzenia, type WyborOskarzenia } from "./OknoOskarzenia";
 import ZglosOdpowiedz from "./ZglosOdpowiedz";
 import styles from "./Gra.module.css";
 
@@ -40,6 +42,8 @@ const KOMUNIKATY: Record<string, string> = {
   zgoda: "Zanim zagrasz, zaakceptuj zgodę na przetwarzanie rozmów przez AI. Odśwież stronę.",
   limit_podejsc: "Wykorzystano już wszystkie podejścia do tej sprawy w wersji testowej.",
   limit_gier: "Na dziś wyczerpany jest limit nowych rozgrywek. Wróć jutro albo dokończ obecną.",
+  brak_srodkow: "Mistrz gry jest chwilowo niedostępny. Spróbuj ponownie za jakiś czas.",
+  oskarzenie_formularz: "Oskarżenie składa się przyciskiem „Oskarżam…”. Otwieram okno oskarżenia.",
 };
 
 // pokazKoszt: licznik kosztów widzi tylko autorka, nie testerzy.
@@ -59,6 +63,11 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
   const [inneSprawy, setInneSprawy] = useState<SprawaKrotko[]>([]);
   const [notatki, setNotatki] = useState<string[]>([]);
   const [notatnikOtwarty, setNotatnikOtwarty] = useState(false);
+  // Okno oskarżenia (sprawy z mechaniką) i ostatni wybór gracza, odtwarzany po błędzie połączenia.
+  const [oknoOskarzenia, setOknoOskarzenia] = useState<DaneOskarzenia | null>(null);
+  const [wyborOskarzenia, setWyborOskarzenia] = useState<WyborOskarzenia | undefined>(undefined);
+  // Id rozgrywki, dla której sprawa ma oskarżenie w formularzu (null, gdy nie wiadomo albo sprawa go nie ma).
+  const [formularzDla, setFormularzDla] = useState<string | null>(null);
   const [podejscia, setPodejscia] = useState(0);
   const [limitPodejsc, setLimitPodejsc] = useState<number | null>(null);
   const poleRuchu = useRef<HTMLTextAreaElement>(null);
@@ -69,12 +78,19 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
     fetch(`/api/gry?sprawa=${encodeURIComponent(sprawa.id)}`)
       .then((r) =>
         r.ok
-          ? (r.json() as Promise<{ gra: StanGry | null; podejscia: number; limitPodejsc: number | null }>)
-          : { gra: null, podejscia: 0, limitPodejsc: null },
+          ? (r.json() as Promise<{
+              gra: StanGry | null;
+              podejscia: number;
+              limitPodejsc: number | null;
+              limitRuchow?: number;
+            }>)
+          : { gra: null, podejscia: 0, limitPodejsc: null, limitRuchow: undefined },
       )
-      .then(({ gra, podejscia, limitPodejsc }) => {
+      .then(({ gra, podejscia, limitPodejsc, limitRuchow }) => {
         setPodejscia(podejscia);
         setLimitPodejsc(limitPodejsc);
+        // Limit ruchów jest własny dla sprawy, więc znamy go jeszcze przed pierwszym ruchem.
+        if (limitRuchow) setLimit(limitRuchow);
         if (gra) {
           setGraId(gra.id);
           setWiadomosci(gra.widoczne);
@@ -92,11 +108,27 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
       .finally(() => setWczytano(true));
   }, [sprawa.id]);
 
+  // Czy ta sprawa ma oskarżenie w formularzu: wtedy tekstowe „oskarżam…” otwiera okno zamiast iść do mistrza gry.
+  useEffect(() => {
+    if (!graId) return;
+    let aktualne = true;
+    fetch(`/api/gry/${graId}/oskarzenie`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ dostepne?: boolean }>) : null))
+      .then((d) => {
+        if (aktualne) setFormularzDla(d?.dostepne ? graId : null);
+      })
+      .catch(() => {});
+    return () => {
+      aktualne = false;
+    };
+  }, [graId]);
+
   useEffect(() => {
     koniecLogu.current?.scrollIntoView({ block: "nearest" });
   }, [wiadomosci]);
 
-  async function wyslij(id: string, tekst: string | null) {
+  // `zadanie` zmienia adres i treść zapytania (oskarżenie z formularza); bez niego to zwykły ruch.
+  async function wyslij(id: string, tekst: string | null, zadanie?: { sciezka: string; body: unknown }) {
     setStatus("");
     setZajety(true);
     setWiadomosci((w) => [
@@ -108,15 +140,22 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
 
     let odpowiedz = "";
     try {
-      const res = await fetch(`/api/gry/${id}/ruch`, {
+      const res = await fetch(`/api/gry/${id}/${zadanie?.sciezka ?? "ruch"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tekst }),
+        body: JSON.stringify(zadanie ? zadanie.body : { tekst }),
       });
       if (!res.ok || !res.body) {
         const dane = (await res.json().catch(() => ({}))) as { blad?: string };
         cofnij();
-        if (tekst) setRuch(tekst);
+        if (dane.blad === "oskarzenie_formularz") {
+          // Serwis nie przyjął oskarżenia wpisanego tekstem: pokazujemy okno zamiast zwracać tekst do pola.
+          setRuch("");
+          setStatus(KOMUNIKATY.oskarzenie_formularz);
+          void otworzOskarzenie();
+          return;
+        }
+        if (tekst && !zadanie) setRuch(tekst);
         setStatus(KOMUNIKATY[dane.blad ?? ""] ?? dane.blad ?? KOMUNIKATY.connection);
         return;
       }
@@ -148,6 +187,7 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
           } else if (z.koniec) {
             setKosztUsd(z.kosztUsd ?? 0);
             setRuchy(z.ruchy ?? 0);
+            if (zadanie) setWyborOskarzenia(undefined);
             if (z.notatki) setNotatki(z.notatki);
             if (z.wynik && !wynik) {
               setWynik(z.wynik);
@@ -156,7 +196,7 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
             if (z.uciete) setStatus("Odpowiedź została ucięta. Poproś mistrza gry, żeby dokończył.");
           } else if (z.blad) {
             cofnij();
-            if (tekst) setRuch(tekst);
+            if (tekst && !zadanie) setRuch(tekst);
             setStatus(KOMUNIKATY[z.blad] ?? KOMUNIKATY.connection);
             return;
           }
@@ -165,7 +205,7 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
     } catch {
       if (!odpowiedz) {
         cofnij();
-        if (tekst) setRuch(tekst);
+        if (tekst && !zadanie) setRuch(tekst);
       }
       setStatus(KOMUNIKATY.connection);
     } finally {
@@ -207,7 +247,55 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
     }
     if (!t || !graId || zajety) return;
     setRuch("");
+    if (formularzDla === graId && wygladaNaOskarzenie(t)) {
+      setStatus("");
+      void otworzOskarzenie();
+      return;
+    }
     void wyslij(graId, t);
+  }
+
+  // „Oskarżam…”: w sprawach z mechaniką otwiera okno z listą osób i dowodów; w pozostałych wpisuje komendę jak dotąd.
+  async function otworzOskarzenie() {
+    if (!graId || zajety) return;
+    setStatus("");
+    try {
+      const res = await fetch(`/api/gry/${graId}/oskarzenie`);
+      const dane = (await res.json().catch(() => null)) as
+        | ({ blad?: string; dostepne?: boolean; mozna?: boolean } & Partial<DaneOskarzenia>)
+        | null;
+      if (!res.ok || !dane) {
+        setStatus(KOMUNIKATY[dane?.blad ?? ""] ?? dane?.blad ?? KOMUNIKATY.connection);
+        return;
+      }
+      if (!dane.dostepne) {
+        setRuch("oskarżam ");
+        poleRuchu.current?.focus();
+        return;
+      }
+      if (!dane.mozna) {
+        setStatus("Nie możesz już złożyć oskarżenia w tej sprawie.");
+        return;
+      }
+      setOknoOskarzenia({ podejrzani: dane.podejrzani ?? [], dowody: dane.dowody ?? [], proby: dane.proby ?? 0 });
+    } catch {
+      setStatus(KOMUNIKATY.connection);
+    }
+  }
+
+  // Wysyła oskarżenie z okna. Tekst ruchu składa ta sama funkcja co na serwerze, więc rozmowa wygląda tak samo po odświeżeniu.
+  function zlozOskarzenie(wybor: WyborOskarzenia) {
+    if (!graId || zajety || !oknoOskarzenia) return;
+    const osoba = oknoOskarzenia.podejrzani.find((p) => p.id === wybor.podejrzany);
+    if (!osoba) return;
+    const dowody = oknoOskarzenia.dowody.filter((d) => wybor.dowody.includes(d.id)).map((d) => d.tekst);
+    const tekst = zlozTekstOskarzenia(osoba.nazwa, dowody, wybor.motyw);
+    setWyborOskarzenia(wybor);
+    setOknoOskarzenia(null);
+    void wyslij(graId, tekst, {
+      sciezka: "oskarzenie",
+      body: { podejrzany: wybor.podejrzany, dowody: wybor.dowody, motyw: wybor.motyw },
+    });
   }
 
   function odNowa() {
@@ -220,6 +308,8 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
     setWynik(null);
     setNotatki([]);
     setNotatnikOtwarty(false);
+    setOknoOskarzenia(null);
+    setWyborOskarzenia(undefined);
     setAnkietaWyslana(false);
     setPokazAnkiete(false);
   }
@@ -246,11 +336,8 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
       </button>
       <button
         type="button"
-        disabled={!graTrwa || zajety}
-        onClick={() => {
-          setRuch("oskarżam ");
-          poleRuchu.current?.focus();
-        }}
+        disabled={!graTrwa || zajety || Boolean(wynik)}
+        onClick={() => void otworzOskarzenie()}
       >
         Oskarżam…
       </button>
@@ -273,8 +360,8 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
         {!graTrwa && wczytano && (
           <div className={styles.intro}>
             <p>
-              Prowadzisz śledztwo. Mistrz gry opisze miejsce zbrodni, odegra podejrzanych i odsłoni wskazówki, kiedy
-              na nie zapracujesz. Pisz, co robisz albo o co pytasz, na przykład: „Oglądam miejsce zbrodni” albo
+              Prowadzisz śledztwo. Mistrz gry opisze miejsce zdarzenia, odegra podejrzanych i odsłoni wskazówki, kiedy
+              na nie zapracujesz. Pisz, co robisz albo o co pytasz, na przykład: „Oglądam miejsce zdarzenia” albo
               „Pytam świadka, co widział”.
             </p>
             <div className={styles.cmds}>
@@ -328,7 +415,13 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
               <textarea
                 ref={poleRuchu}
                 rows={2}
-                placeholder={limitOsiagniety ? "Limit ruchów w tej rozgrywce został wyczerpany." : "Co robisz?"}
+                placeholder={
+                  limitOsiagniety
+                    ? formularzDla === graId && !wynik
+                      ? "Limit ruchów został wyczerpany. Możesz jeszcze złożyć oskarżenie przyciskiem „Oskarżam…”."
+                      : "Limit ruchów w tej rozgrywce został wyczerpany."
+                    : "Co robisz?"
+                }
                 aria-label="Twój ruch"
                 value={ruch}
                 maxLength={1000}
@@ -355,10 +448,10 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
       <aside className={styles.aside}>
         <h2>Teczka</h2>
         <div className={styles.komendyAside}>
-          <div className={styles.label}>Szybkie komendy</div>
+          <div className={styles.label}>Na skróty</div>
           <div className={styles.cmds}>{komendy}</div>
         </div>
-        <div className={styles.label}>Osoby na miejscu</div>
+        <div className={styles.label}>Dramatis personae</div>
         <ul>
           {sprawa.osoby.map((o) => (
             <li key={o}>{o}</li>
@@ -396,6 +489,15 @@ export default function Gra({ sprawa, pokazKoszt }: { sprawa: OpisSprawy; pokazK
 
       {notatnikOtwarty && graTrwa && (
         <Notatnik notatki={notatki} wiadomosci={wiadomosci} onZamknij={zamknijNotatnik} />
+      )}
+      {oknoOskarzenia && graTrwa && (
+        <OknoOskarzenia
+          dane={oknoOskarzenia}
+          poczatkowe={wyborOskarzenia}
+          zajety={zajety}
+          onZloz={zlozOskarzenie}
+          onZamknij={() => setOknoOskarzenia(null)}
+        />
       )}
     </div>
   );

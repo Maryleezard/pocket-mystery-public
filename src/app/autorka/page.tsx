@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { jestAutorka, sprawdzDostep } from "@/lib/dostep";
 import { baza } from "@/lib/supabase/admin";
 import FormularzZaproszenia from "./FormularzZaproszenia";
+import Koszty from "./Koszty";
 import LinkTestera from "./LinkTestera";
+import Rozgrywki from "./Rozgrywki";
+import StanApi from "./StanApi";
 import WynikiTestow from "./WynikiTestow";
+import Zgloszenia from "./Zgloszenia";
 import styles from "../page.module.css";
 
 export const metadata: Metadata = { title: "Panel autorki · Pocket Mystery" };
@@ -28,6 +33,10 @@ export default async function PanelAutorki() {
         <h1 className={styles.title}>Testerzy i wyniki</h1>
       </header>
 
+      <Suspense fallback={<p className={styles.note}>Sprawdzam, czy gra może rozmawiać z modelem…</p>}>
+        <StanApi />
+      </Suspense>
+
       <section className={styles.card}>
         <h2 className={styles.caseTitle}>Zaproś testerów</h2>
         <p>
@@ -39,6 +48,18 @@ export default async function PanelAutorki() {
       </section>
 
       <WynikiTestow />
+
+      <Suspense fallback={<p className={styles.note}>Wczytuję zgłoszenia…</p>}>
+        <Zgloszenia />
+      </Suspense>
+
+      <Suspense fallback={<p className={styles.note}>Wczytuję koszty…</p>}>
+        <Koszty />
+      </Suspense>
+
+      <Suspense fallback={<p className={styles.note}>Wczytuję rozgrywki…</p>}>
+        <Rozgrywki />
+      </Suspense>
 
       <section className={styles.card} style={{ marginTop: 16 }}>
         <h2 className={styles.caseTitle}>Lista ({testerzy.length})</h2>

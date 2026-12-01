@@ -1,0 +1,60 @@
+# Fragment "Kto zjadł trzecią rybę?" po angielsku, dla strony /en (wersja demonstracyjna).
+# Edytuj tylko tekst pod nagłówkami. Nie usuwaj i nie zmieniaj linii zaczynających się od "##".
+# Akapity oddzielaj pustą linią. Linie zaczynające się od "#" (jak ta) są pomijane.
+# Po zmianie: zapisz plik (UTF-8) i daj znać, a ja zacommituję i sprawdzę stronę.
+
+## WSTĘP
+
+Welcome to Dworek pod Różą, where yesterday’s wedding of the year took place. Or so social media and the poster in the groom’s pub would have you believe.
+
+You work for the catering company that brought the sturgeon. This morning the newlyweds won’t get out of bed, the bride’s out-of-town relatives are packing in silence, and you are supposed to reconcile the portions. Ten ordered, two served to the newlyweds, seven disposed of, and the invoice still doesn’t add up. One portion is missing: the third one.
+
+Paweł Majzel is a celebrity. Read: he is famous for being famous. He runs a craft-beer pub in Katowice and has just married Berenika Sława, a lovely girl who works at her family’s bistro, younger than he is by about half a lifetime. On the wedding cake the groom flashes his teeth while the bride modestly lurks in the background. The wedding was meant to be glamorous, so the groom insisted on fusion cuisine, though he is closer to an ageing lothario than to a luxury celebrity. Witold, the head chef and owner of your firm, Catering Chochelka, talked him out of it and they settled on a safe Italian menu. Paweł did push through one eccentricity: sturgeon, at the groom’s special request.
+
+The notes of the newlyweds’ first dance (“That’s Just How Maxi Kaz Is” by the T-Rapers from the Vistula) had barely faded when the first stomachs began to ache at dawn. Nobody wants to admit to eating the missing portion. Witold swears he left the plate in the kitchen and even photographed the fancy arrangement. Someone should find out who ate it. First, to check whether that person is alive. Second, to apologise, because if the sturgeon was what half the room suspects, someone is having a very long morning.
+
+## RUCH 1: TY
+
+I go to the kitchen and ask Witold for the list of portions.
+
+## RUCH 1: MISTRZ GRY
+
+The kitchen gleams like an operating theatre. Damascus-steel knives lie in a perfect row, and over it all reigns Witold in an immaculate white apron. He hands over two sheets of paper as if presenting sheet music.
+
+“Prego, everything black on white. Ten portions ordered, due served to the newlyweds, sette disposed of, here, the protocol with a signature, quarter past midnight. And the eighth, the spare, was on the shelf in cold room number two.”
+
+He opens the cold room, sliding back the bolt. On the shelf stands an empty tray.
+
+“I left at half past midnight, and the portion was intact. I have a photo, a composition degna di un museo. And now? Niente.”
+
+What do you do?
+
+## RUCH 2: TY
+
+I go to the newlyweds and ask how they feel.
+
+## RUCH 2: MISTRZ GRY
+
+The newlyweds’ suite smells of mint and despair. Paweł lies on the sofa with a hand on his stomach; Berenika sits curled up under a blanket, pale as the tablecloth.
+
+“Stress before family life,” Paweł announces, then winces painfully. “All right. I have an exceptionally sensitive stomach, unaccustomed to plebeian fare. Veronica, darling… no, Berenika, pass me some water.”
+
+Berenika hands him a glass and says quietly:
+
+“We’ve both been the same since dawn. Stomach, nausea, taking turns in the bathroom all morning.”
+
+What do you do?
+
+## RUCH 3: TY
+
+I talk to the MC and ask how he’s feeling.
+
+## RUCH 3: MISTRZ GRY
+
+In the lobby, at a small table by the window, sits Julian “Kaowiec” Królewski in sunglasses, though the sun barely makes it through the curtains. In front of him are a glass of water and a dry roll with a single modest bite taken out of it.
+
+“How do I feel? Like a superstar after the tour,” he says, forcing a smile. “A migraine, darling, an occupational hazard of artists. I called off the second-day party, there’s no point without an MC, and today I need it dark and quiet.”
+
+He breaks off a crumb of roll and puts it back on the saucer.
+
+What do you do?

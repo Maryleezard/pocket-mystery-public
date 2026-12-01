@@ -31,6 +31,13 @@ export function jestAutorka(dostep: Dostep): boolean {
   return dostep.stan === "tester" && Boolean(autorka) && dostep.gracz.email === autorka;
 }
 
+// Konto demo dla recenzenta Google Play (RECENZENT_EMAIL): bez limitów podejść i gier na dobę,
+// ale bez uprawnień autorki (panel, szkice, licznik kosztów).
+export function jestRecenzentem(dostep: Dostep): boolean {
+  const recenzent = process.env.RECENZENT_EMAIL?.trim().toLowerCase();
+  return dostep.stan === "tester" && Boolean(recenzent) && dostep.gracz.email === recenzent;
+}
+
 // Sprawdza zweryfikowaną sesję i listę testerów. Używać w każdej stronie i trasie API z grą.
 export async function sprawdzDostep(): Promise<Dostep> {
   const supabase = await klientSesji();

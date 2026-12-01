@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "pl.pocketmystery.app",
+      "sha256_cert_fingerprints": [
+        "69:62:8A:DC:A7:55:DD:02:8B:39:B8:17:C4:EE:24:84:33:C6:06:DC:87:26:22:A7:76:93:68:7D:A2:FC:AE:A2",
+        "DE:8C:41:BE:84:40:C0:06:C5:8A:D4:BB:5F:58:AA:2A:8C:EF:73:AE:7D:40:5B:D2:84:C4:C5:A1:30:D0:85:45"
+      ]
+    }
+  }
+]

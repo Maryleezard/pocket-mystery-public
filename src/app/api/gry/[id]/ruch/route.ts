@@ -1,10 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { czyBrakSrodkow } from "@/lib/bledy-api";
 import { sprawdzDostep } from "@/lib/dostep";
 import { type Gra, wczytajGre, zajmij, zapiszGre, zapiszKosztRuchu, zwolnij } from "@/lib/gry";
-import { wstepSprawy } from "@/lib/sprawy";
+import { mechanikaSprawy, opisSprawy, wstepSprawy } from "@/lib/sprawy";
+import { liniaStanu, wygladaNaOskarzenie, zastosujWskazowki } from "@/lib/stan-gry";
 import { maZgodeAI } from "@/lib/zgody";
 import { LIMIT_RUCHOW, MAKS_DLUGOSC_RUCHU } from "@/lib/limity";
-import { MODEL, jestKluczApi, odpowiedzMistrza, policzKoszt } from "@/lib/mistrz-gry";
+import { jestKluczApi, modelSprawy, odpowiedzMistrza, policzKoszt } from "@/lib/mistrz-gry";
 import { dopiszNotatki, wytnijZnaczniki } from "@/lib/znaczniki";
 
 // Odpowiedź mistrza gry może trwać dłużej niż domyślny limit czasu funkcji na serwerze.
@@ -50,7 +52,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/gry/[id]/ru
   if (!jestKluczApi()) {
     return Response.json({ blad: "auth" }, { status: 503 });
   }
-  if (gra.ruchy >= LIMIT_RUCHOW) {
+  const opis = await opisSprawy(gra.sprawaId);
+  const limitRuchow = opis?.limitRuchow ?? LIMIT_RUCHOW;
+  const model = modelSprawy(opis?.model);
+  const mechanika = await mechanikaSprawy(gra.sprawaId);
+  // W sprawach z formularzem oskarżenie składa się przyciskiem „Oskarżam…”, a nie tekstem w rozmowie.
+  // Taki ruch nie trafia do modelu (nie kosztuje wywołania ani nie zużywa próby); przeglądarka otwiera okno.
+  if (mechanika?.rozwiazanie && wygladaNaOskarzenie(tekst)) {
+    return Response.json({ blad: "oskarzenie_formularz" }, { status: 400 });
+  }
+  if (gra.ruchy >= limitRuchow) {
     return Response.json({ blad: "Ta rozgrywka osiągnęła limit ruchów." }, { status: 429 });
   }
   if (!(await zajmij(gra))) {
@@ -60,7 +71,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/gry/[id]/ru
   // Numer ruchu pozwala mistrzowi gry pilnować tempa (zegar podpowiedzi); gracz go nie widzi.
   const historia: Anthropic.Beta.BetaMessageParam[] = [
     ...gra.historia,
-    { role: "user", content: start ? tekst : `[Ruch ${gra.ruchy}] ${tekst}` },
+    // Sprawy z mechaniką dostają od serwisu linię stanu (odkryte wskazówki, etap); gracz jej nie widzi.
+    { role: "user", content: `[Ruch ${gra.ruchy}]${mechanika ? " " + liniaStanu(gra.stan) : ""} ${tekst}` },
   ];
   const encoder = new TextEncoder();
 
@@ -78,16 +90,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/gry/[id]/ru
       };
 
       try {
-        const odpowiedz = await odpowiedzMistrza(gra.sprawaId, historia);
+        const odpowiedz = await odpowiedzMistrza(gra.sprawaId, historia, model);
         for await (const event of odpowiedz) {
           if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
             wyslij({ tekst: event.delta.text });
           }
         }
         const wiadomosc = await odpowiedz.finalMessage();
-        const koszt = policzKoszt(wiadomosc.usage);
+        const koszt = policzKoszt(wiadomosc.usage, model);
         // Znaczniki (koniec gry, wpisy do notatnika) zostają w historii dla modelu, ale gracz ich nie widzi.
-        const { tekst: tekstMistrza, wynik, notatki } = wytnijZnaczniki(
+        const { tekst: tekstMistrza, wynik, notatki, wskazowki } = wytnijZnaczniki(
           wiadomosc.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""),
         );
 
@@ -99,8 +111,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/gry/[id]/ru
           if (!start) gra.widoczne.push({ rola: "gracz", tekst });
           gra.widoczne.push({ rola: "mistrz", tekst: tekstMistrza });
           gra.ruchy += 1;
-          if (wynik && !gra.wynik) gra.wynik = wynik;
-          gra.notatki = dopiszNotatki(gra.notatki, notatki);
+          // W sprawach z formularzem wynik gry ustawia kod po oskarżeniu; znacznik KONIEC z modelu jest ignorowany.
+          if (!mechanika?.rozwiazanie && wynik && !gra.wynik) gra.wynik = wynik;
+          // Kod rozstrzyga, które wskazówki przyjąć; wpisy do notatnika z tych wskazówek pisze autorka (mechanika.json).
+          let wpisyZeWskazowek: string[] = [];
+          if (mechanika) {
+            const r = zastosujWskazowki(gra.stan, wskazowki, mechanika);
+            gra.stan = r.stan;
+            wpisyZeWskazowek = r.przyjete.map((w) => w.notatka);
+            for (const o of r.odrzucone) console.warn(`Odrzucono wskazówkę ${o.id} (${o.powod}) w grze ${gra.id}.`);
+          }
+          gra.notatki = dopiszNotatki(gra.notatki, [...wpisyZeWskazowek, ...notatki]);
         }
         gra.koszt = {
           wejscie: gra.koszt.wejscie + koszt.wejscie,
@@ -115,7 +136,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/gry/[id]/ru
           userId: gra.userId,
           sprawaId: gra.sprawaId,
           ruch: gra.ruchy,
-          model: wiadomosc.model ?? MODEL,
+          model: wiadomosc.model ?? model,
           stop: wiadomosc.stop_reason,
           // Niepusta lista oznacza pominięte bloki myślenia (np. po zmianie instrukcji).
           zmianyHistorii: (wiadomosc as { input_transformations?: unknown[] }).input_transformations ?? [],
@@ -175,6 +196,11 @@ async function rozpocznij(gra: Gra): Promise<Response> {
 }
 
 function kodBledu(err: unknown): string {
+  // Brak środków na koncie Anthropic: gracz dostaje neutralny komunikat, autorka ostrzeżenie w panelu.
+  if (czyBrakSrodkow(err as { status?: number; message?: string })) {
+    console.error("BRAK ŚRODKÓW na koncie Anthropic: doładuj kredyty w konsoli.");
+    return "brak_srodkow";
+  }
   if (err instanceof Anthropic.AuthenticationError) return "auth";
   if (err instanceof Anthropic.RateLimitError) return "rate_limited";
   if (err instanceof Anthropic.BadRequestError) return "bad_request";

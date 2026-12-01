@@ -71,6 +71,22 @@
   padding: 10px 14px;
   text-decoration: none;
 }
+.akcje { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
+.akcje .cta { margin-top: 0; }
+.ctaDrugi {
+  display: inline-block;
+  font: 500 13px var(--f-mono), monospace;
+  letter-spacing: .04em;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  padding: 9px 13px;
+  text-decoration: none;
+}
+.sekcja { margin-top: 28px; }
+.sekcja p { max-width: 65ch; }
+.sekcja .caseTitle { font-size: 22px; margin-top: 0; }
+.punkty { padding-left: 20px; max-width: 65ch; }
+.punkty li { margin-bottom: 8px; }
 .lista { display: flex; flex-direction: column; gap: 16px; }
 .cardFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
 .cardFoot .cta { margin-top: 0; }
@@ -90,3 +106,13 @@ textarea.input { max-width: 560px; resize: vertical; }
 .tabela th, .tabela td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .tabela th { font-family: var(--f-mono), monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .przewijana { overflow-x: auto; }
+
+/* Linki w tekście na ekranach dotykowych: cel dotyku ok. 44 px bez zmiany wyglądu. */
+@media (pointer: coarse) {
+  .note a,
+  .footer a {
+    display: inline-block;
+    padding: 12px 8px;
+    margin: -12px -8px;
+  }
+}
